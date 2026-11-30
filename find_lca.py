@@ -87,8 +87,7 @@ def build_taxonomy_for_leafs(parent_dict, leaf_taxids):
 
     return ancestry_dict
 # For two given nodes, finds the LCA between them
-def get_LCA_from_leafs(node, ancestry_dict=defaultdict(list)):
-    ancestries = [ancestry_dict[node] for leaf in node.get_terminals()]
+def get_LCA_from_nodes(ancestries : list):
     # Check if all ancestries are the same length, if not return error
     sum_length = sum(len(ancestry) for ancestry in ancestries)
     if sum_length % len(ancestries) != 0:
@@ -100,13 +99,6 @@ def get_LCA_from_leafs(node, ancestry_dict=defaultdict(list)):
             i += 1
         else:
             return ancestries[0][i-1]
-
-def get_LCA_from_nodes(node1, node2):
-    for i in range(min(len(node1), len(node2))):
-        while node1[i] != node2[i]:
-            return node1[i-1]
-        else:
-            return node1[-1]
 
 def overposition_solve(node1, node2, threshold=0.5):
     node_1_leaves = set(parse_leaf_names(node1.get_terminals()))
