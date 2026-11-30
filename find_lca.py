@@ -119,7 +119,6 @@ def overposition_solve(node1, node2, threshold=0.5):
     else:
         return "family"
 
-def LCA_solve(node1, node2):
 
 def main():
     tree_file = Path(sys.argv[1])
