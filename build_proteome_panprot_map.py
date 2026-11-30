@@ -16,7 +16,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from sqlalchemy import JSON
 from Bio import  SeqIO
 
-PP_FTP = "ftp.uniprot.org"
+BASE = "pub/databases/uniprot/knowledgebase/pan_proteomes/"
 CORES = 2
 DB_NAME = "pp_prot.db"
 FASTA_PP = "panprot_db"
@@ -60,68 +60,30 @@ def create_database(Base):
     Base.metadata.create_all(engine)
     return engine
 
-# Trasverse the url to find directories for each pan_proteome
-def trasverse_ftp_dir(url):
-    with FTP(url) as ftp:
-        subdirs = [
-            name for name, facts in ftp.mlsd("pub/databases/uniprot/knowledgebase/pan_proteomes/")
-            if facts.get("type") == "dir"
-        ]
+def list_json_paths():
+    with FTP(PP_FTP) as ftp:
+        ftp.login()
+        names = [n for n, f in ftp.mlsd(BASE) if f.get("type") == "dir"]
+    return [f"{BASE}{n}/{n}_stats.json" for n in names]  # adjust to the real layout
 
-        def build_json_path(dir):
-            json = dir.replace("/","_stats.json")
-            return f"{dir}{json}"
-
-        json_files = list(map(build_json_path, subdirs))
-
-        batch_size = (len(json_files)/CORES)
-        batches = []
-        i = len(json_files)
-        start = 0
-
-        while i > 0:
-            if i >= batch_size:
-                end = start + batch_size
-            else:
-                end = start + i
-            batch = (start, end)
-            batches.append(batch)
-            i = i - batch_size
-            start = end
-
-        with mp.Pool(processes = CORES, initializer=init_worker) as pool:
-            results = pool.starmap_async(worker_execute_batches, batches)
-
-        result_dict = {panproteome : ref_prots for (panproteome, ref_prots) in list(results)}
-        return result_dict
-
-
-def worker_reader_json(file, panproteome, ftp):
-    refprots = []
-    buffer = io.BytesIO()
-    ftp.retrbinary(f"RETR {file}", buffer.write)
-    buffer.seek(0)
-    with gzip.open(buffer, mode="rt", encoding="utf-8") as gz_file:
-        data = json.load(gz_file)
-        for refprot in data.get("pan_proteome", []).get("rp_composition", []):
-            proteome_id = refprot.get("rp_id", None)
-            if proteome_id:
-                refprots.append(proteome_id)
-
-    return (panproteome, refprots)
-
-def worker_execute_batches(batch:tuple, json_files):
-    start, end = batch
-    for i in range(start,end):
-        panproteome = re.search(r"/([a-z0-9]+_stats\.json)",json_files[i])
-        if panproteome:
-            worker_reader_json(json_files[i], panproteome[1], ftp=ftp)
-
-def init_worker(ftp, json_files):
+def init_worker():
     global ftp_global
-    global jsons
-    ftp_global = ftp
-    jsons = json_files
+    ftp_global = FTP(PP_FTP)
+    ftp_global.login()
+
+def fetch_pp(path):
+    buf = io.BytesIO()
+    ftp_global.retrbinary(f"RETR {path}", buf.write)
+    buf.seek(0)
+    with gzip.open(buf, "rt", encoding="utf-8") as fh:   # drop gzip if it's plain JSON
+        data = json.load(fh)
+    pp_id = path.rsplit("/", 1)[-1].split("_")[0]
+    rps = [rp["rp_id"] for rp in data.get("pan_proteome", {}).get("rp_composition", []) if rp.get("rp_id")]
+    return pp_id, rps
+
+def trasverse_ftp_dir():
+    with mp.Pool(CORES, initializer=init_worker) as pool:
+        return dict(pool.map(fetch_pp, list_json_paths(), chunksize=50))
 
 def build_fasta_db(DB_class: type[PanProteomes] | type[CompleteProteomes], fasta_file : str, session : type[Session], db : str) -> None:
     seq_dict = None
