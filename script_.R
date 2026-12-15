@@ -1,14 +1,14 @@
-
+# Script for plotting benchmark performance of taxontree pipeline programs
+# Author: Juan Zegarra
 
 library(dplyr)
 library(ggplot2)
 library(tydr)
 
 
-
-grouped_benchmark <- benchmark_results %>% group_by(program, fasta_file, cores) %>% 
-  summarise(mean_c = mean(time_seconds, na.rm = TRUE), 
-            std_c = sd(time_seconds, na.rm = TRUE)) %>% 
+grouped_benchmark <- benchmark_results %>% group_by(program, fasta_file, cores) %>%
+  summarise(mean_c = mean(time_seconds, na.rm = TRUE),
+            std_c = sd(time_seconds, na.rm = TRUE)) %>%
   ungroup()
 
 grouped_benchmark <- inner_join(grouped_benchmark, len_fasta, by = c("fasta_file" = "fasta"))
@@ -18,14 +18,14 @@ library(ggplot2)
 program_list <- unique(benchmark_results$program)
 
 for (prog in program_list) {
-  
+
   # 1. Filtra os dados para o programa atual
   df_sub <- benchmark_results %>% filter(program == prog)
-  
+
   # 2. Cria o gráfico com agrupamento por 'cores'
   p <- ggplot(df_sub, aes(
-    x = factor(length), 
-    y = time_seconds, 
+    x = factor(length),
+    y = time_seconds,
     fill = factor(cores)
   )) +
     geom_boxplot(alpha = 0.7, outlier.shape = NA) +
@@ -46,10 +46,10 @@ for (prog in program_list) {
       legend.position = "top",
       plot.title = element_text(face = "bold")
     )
-  
+
   # 3. Exibe o gráfico na tela
   print(p)
-  
+
   # 4. Salva a imagem em alta resolução
   ggsave(
     filename = paste0("boxplot_", prog, "_cores.png"),
@@ -60,6 +60,5 @@ for (prog in program_list) {
   )
 }
 
-# extrair maximo e minimo de uso de memoria 
-# 3 min e 40s para blast na bioinfo taxontree 0 
-
+# extrair maximo e minimo de uso de memoria
+# 3 min e 40s para blast na bioinfo taxontree 0
